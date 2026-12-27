@@ -1,0 +1,33 @@
+## .NET build output
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+## IDE
+.idea/
+.vscode/
+
+## OS
+Thumbs.db
+.DS_Store
+
+## Secrets — nie committen
+*.key
+*.pem
+*.pfx
+appsettings.local.json
+secrets.json
+credentials.json
+.env
+.env.*
+
+## Test-Artefakte
+TestResults/
+coverage/
+*.trx
+
+## Spike-Output
+snapshot.json
+events.json
