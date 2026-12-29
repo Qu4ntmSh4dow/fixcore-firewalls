@@ -65,26 +65,41 @@ return 2;
 
 static void RunDemo()
 {
-    var site = new NetworkSite("site-1", "Praxis Berlin", "Beispielstraße 1");
-    var devices = new[]
-    {
-        new NetworkDevice("mx-1", site.Id, NetworkVendor.CiscoMeraki, NetworkDeviceKind.Firewall,
-            "MX67", "17.10", "Q2XX-1234-5678", "Praxis Berlin — Firewall",
-            true, DateTimeOffset.UtcNow),
-        new NetworkDevice("mr-1", site.Id, NetworkVendor.CiscoMeraki, NetworkDeviceKind.AccessPoint,
-            "MR33", "29.7", "Q2XX-AAAA-BBBB", "Wartezimmer-WLAN",
-            true, DateTimeOffset.UtcNow),
-    };
-
     var now = DateTimeOffset.UtcNow;
     var rnd = new Random(42);
+
+    var berlin = new NetworkSite("site-1", "Praxis Berlin", "Beispielstraße 1");
+    var muenchen = new NetworkSite("site-2", "Praxis München", "Musterweg 7");
+
+    var devices = new[]
+    {
+        new NetworkDevice("mx-1", berlin.Id, NetworkVendor.CiscoMeraki, NetworkDeviceKind.Firewall,
+            "MX67", "17.10", "Q2XX-1234-5678", "Praxis Berlin — Firewall", true, now),
+        new NetworkDevice("mr-1", berlin.Id, NetworkVendor.CiscoMeraki, NetworkDeviceKind.AccessPoint,
+            "MR33", "29.7", "Q2XX-AAAA-BBBB", "Wartezimmer-WLAN", true, now),
+        new NetworkDevice("fg-1", muenchen.Id, NetworkVendor.FortinetFortiGate, NetworkDeviceKind.Firewall,
+            "FortiGate 40F", "7.4.3", "FG40F-ABC-9988", "Praxis München — Firewall", true, now),
+        new NetworkDevice("ap-mu-1", muenchen.Id, NetworkVendor.UbiquitiUniFi, NetworkDeviceKind.AccessPoint,
+            "U6-Pro", "6.5.59", "F4:92:BF-DE-AD-01", "Empfang-WLAN", true, now),
+    };
+
+    RunSite(berlin, devices.Where(d => d.SiteId == berlin.Id).ToArray(), now, rnd,
+        baselineBlocks: 40, ipsHits: 5);
+    Console.WriteLine();
+    RunSite(muenchen, devices.Where(d => d.SiteId == muenchen.Id).ToArray(), now, rnd,
+        baselineBlocks: 22, ipsHits: 1);
+}
+
+static void RunSite(NetworkSite site, IReadOnlyList<NetworkDevice> devices,
+    DateTimeOffset now, Random rnd, int baselineBlocks, int ipsHits)
+{
+    var firewall = devices.First(d => d.Kind == NetworkDeviceKind.Firewall);
     var events = new List<FirewallEvent>();
 
-    // 40 normale blockierte Verbindungen über die letzten Stunden
-    for (var i = 0; i < 40; i++)
+    for (var i = 0; i < baselineBlocks; i++)
         events.Add(new FirewallEvent(
-            Id: $"evt-{i}",
-            DeviceId: "mx-1",
+            Id: $"{site.Id}-evt-{i}",
+            DeviceId: firewall.Id,
             TimestampUtc: now.AddMinutes(-rnd.Next(1, 360)),
             Kind: FirewallEventKind.Blocked,
             VendorSeverity: FirewallEventSeverity.Low,
@@ -94,11 +109,10 @@ static void RunDemo()
             CountryCode: new[] { "RU", "CN", "US", "BR" }[rnd.Next(4)],
             RawMessage: "flow_blocked"));
 
-    // 5 IPS-Treffer (ab 3 kritischen Treffern schaltet die Ampel auf gelb)
-    for (var i = 0; i < 5; i++)
+    for (var i = 0; i < ipsHits; i++)
         events.Add(new FirewallEvent(
-            Id: $"ips-{i}",
-            DeviceId: "mx-1",
+            Id: $"{site.Id}-ips-{i}",
+            DeviceId: firewall.Id,
             TimestampUtc: now.AddMinutes(-rnd.Next(1, 60)),
             Kind: FirewallEventKind.IntrusionPrevention,
             VendorSeverity: FirewallEventSeverity.High,
@@ -109,8 +123,8 @@ static void RunDemo()
 
     var snapshot = SecurityPostureCalculator.Build(devices, events, TimeSpan.FromHours(24), now);
 
-    Console.WriteLine($"Standort: {site.Name}");
-    Console.WriteLine($"Zeitraum: letzte {snapshot.Window.TotalHours} Stunden");
+    Console.WriteLine($"Standort:  {site.Name}");
+    Console.WriteLine($"Zeitraum:  letzte {snapshot.Window.TotalHours} Stunden");
     Console.WriteLine($"Ampel:     {Label(snapshot.Posture)}");
     Console.WriteLine($"Geräte:    {snapshot.DevicesOnline}/{snapshot.DevicesTotal} online");
     Console.WriteLine($"Ereignisse insgesamt: {snapshot.TotalEvents}");
